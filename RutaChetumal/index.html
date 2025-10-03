@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mi Ruta Chetumal — Rutas de Chetumal</title>
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="Logo.jpeg" sizes="32x32">
+  <link rel="icon" type="image/png" href="Logo.jpeg" sizes="16x16">
+  <link rel="apple-touch-icon" href="Logo.jpeg" sizes="180x180">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Fuente -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#0b0f14; --card:#121823; --muted:#98a2b3; --text:#e8eefb; --accent:#62d6ff;
+      --good:#22c55e; --warn:#f59e0b; --border: rgba(255,255,255,.08);
+      --header-h: 64px;
+      --tabbar-h: 72px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0; overflow-x:hidden}
+    body{
+      font-family:Inter,system-ui,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;
+      background: radial-gradient(1500px 900px at 50% 0%, #0d1521 0%, var(--bg) 60%);
+      color:var(--text);
+    }
+    .app{display:grid; grid-template-rows:auto 1fr; height:100%}
+
+    /* Header */
+    header{
+      display:flex; align-items:center; gap:.75rem;
+      padding: calc(.6rem + env(safe-area-inset-top)) 1rem .6rem 1rem;
+      background:rgba(18,24,35,.9);
+      border-bottom:1px solid rgba(255,255,255,.06); backdrop-filter: blur(8px);
+      position:sticky; top:0; z-index:1900;
+    }
+    .logo{
+      display:flex; align-items:center; gap:.6rem; font-weight:700; letter-spacing:.3px;
+      cursor:pointer; border:none; background:transparent; padding:0; color:inherit;
+      font-family:inherit; font-size:inherit;
+    }
+    .logo:hover{opacity:.9}
+    .logo:active{opacity:.7}
+    .logo-badge{width:28px;height:28px;border-radius:10px;background:linear-gradient(135deg,#1e90ff, #4ade80);
+      display:grid;place-items:center;font-weight:800;font-size:14px}
+    .grow{flex:1}
+    .btn{
+      border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.04);
+      color:var(--text); padding:.5rem .7rem; border-radius:.8rem; cursor:pointer; font-size:14px;
+    }
+    .btn:hover{background:rgba(255,255,255,.08)}
+    .btn-accent{border-color:rgba(98,214,255,.3); background:rgba(98,214,255,.12)}
+    .btn.icon{ width:40px; height:40px; display:inline-grid; place-items:center; padding:0; border-radius:10px }
+    .title-mobile{ display:none; font-weight:700; font-size:18px }
+
+    /* Buscador */
+    .search{
+      display:flex; align-items:center; gap:.5rem;
+      border:1px solid rgba(255,255,255,.08);
+      background:rgba(255,255,255,.04);
+      padding:.45rem .7rem; border-radius:12px;
+      min-width:200px; width:100%; max-width:420px;
+    }
+    .search input{
+      background:transparent; border:none; outline:none;
+      color:var(--text); width:100%; font-size:16px; /* evita zoom iOS */
+    }
+    .search input::placeholder{ color:var(--muted) }
+
+    /* Layout base */
+    .main{display:grid; grid-template-columns:320px 1fr; height:calc(100dvh - var(--header-h))}
+    aside{ background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,0));
+      border-right:1px solid rgba(255,255,255,.06); padding:1rem; overflow:auto; }
+    .panel-title{ font-size:13px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted);
+      margin-bottom:.7rem; font-weight:600; }
+    .card{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:.75rem; margin-bottom:.8rem; }
+    .stop{ display:flex; align-items:center; gap:.6rem; padding:.6rem .5rem; border-radius:10px; cursor:pointer; transition:background .2s; border:1px solid transparent; }
+    .stop:hover{background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.1)}
+    .dot{width:10px;height:10px;border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px rgba(98,214,255,.15)}
+    .eta{font-size:.8rem; color:var(--muted)}
+    .fav{margin-left:auto; opacity:.6; background:transparent; border:none; cursor:pointer; font-size:18px; padding:.2rem}
+    .fav:hover{opacity:1}
+    .empty-state{text-align:center; padding:1.5rem; color:var(--muted)}
+    .route-info{margin-top:.6rem; display:flex; gap:.4rem; flex-wrap:wrap}
+    .badge{padding:.2rem .5rem; border-radius:999px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.03); font-size:.75rem}
+
+    /* Mapa */
+    .map-wrap{position:relative; height:100%; z-index:0}
+    #map{width:100%; height:100%; position:relative; z-index:0}
+    .leaflet-container{z-index:0 !important}
+    .leaflet-control-container .leaflet-bottom.leaflet-right{ margin-bottom:clamp(8px,2vh,20px); margin-right:clamp(8px,2vw,16px); }
+    .fab{ position:absolute; right:56px; bottom:16px; display:flex; flex-direction:column; gap:.5rem; z-index:50 }
+    .fab .btn{padding:.7rem .9rem; border-radius:12px}
+    .legend{ position:absolute; left:12px; bottom:12px; background:rgba(18,24,35,.85); border:1px solid rgba(255,255,255,.06); border-radius:12px; padding:.5rem .7rem; font-size:.85rem; backdrop-filter:blur(8px); }
+
+    /* Drawer */
+    .drawer-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,.75); opacity:0; pointer-events:none; transition:opacity .3s ease; z-index:1990; }
+    .drawer{ position:fixed; inset:0 0 0 auto; width:min(92vw, 380px); background:#121823; border-left:1px solid rgba(255,255,255,.15); transform:translateX(100%); transition:transform .3s ease; display:flex; flex-direction:column; z-index:2010; box-shadow: -4px 0 24px rgba(0,0,0,.5); }
+    .drawer header{ border-bottom:1px solid rgba(255,255,255,.15); background:#0f1419; position:static; padding:1rem; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+    .drawer .content{ padding:1rem; overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; flex:1; }
+    .drawer.open{ transform:translateX(0); }
+    .drawer-backdrop.open{ opacity:1; pointer-events:auto; }
+
+    /* Botón hamburguesa */
+    #menuBtn{ display:none; }
+    @media (max-width:980px){
+      #menuBtn{ display:inline-flex; align-items:center; justify-content:center; padding:.5rem .6rem }
+    }
+
+    /* ROUTE PICKER (chips) */
+    .card { container-type: inline-size; }
+    .route-picker{
+      display:grid; gap:.75rem;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    }
+    .route-chip{
+      --c: var(--accent);
+      display:grid;
+      grid-template-columns: 14px 1fr;
+      grid-template-rows: auto auto;
+      column-gap:.6rem; row-gap:.2rem;
+      align-items:center;
+      padding:.7rem .9rem;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.04);
+      cursor:pointer; user-select:none;
+      transition:transform .06s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+      color:#fff;
+    }
+    .route-chip:hover{ background:rgba(255,255,255,.06) }
+    .route-chip:active{ transform:scale(.98) }
+    .route-chip[aria-checked="true"]{
+      background:rgba(98,214,255,.12);
+      border-color:rgba(98,214,255,.35);
+      box-shadow:0 0 0 3px rgba(98,214,255,.15) inset;
+    }
+    .route-dot{ grid-column:1; grid-row:1 / span 2; width:12px; height:12px; border-radius:50%;
+      background:var(--c); box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent) }
+    .route-code{ grid-column:2; grid-row:1; font-weight:800; letter-spacing:.3px; }
+    .route-name{ grid-column:2; grid-row:2; line-height:1.1; }
+    .route-chip[data-route="r1"]{ --c:#60a5fa }
+    .route-chip[data-route="r2"]{ --c:#f59e0b }
+    .route-chip[data-route="r3"]{ --c:#34d399 }
+    .route-chip:focus-visible{ outline:2px solid var(--c); outline-offset:0 }
+    @media (max-width:380px){
+      .route-chip{ padding:.55rem .7rem }
+      .route-code{ font-size:.95rem }
+      .route-name{ font-size:.9rem }
+    }
+
+    /* Selects ocultos */
+    #routeSel, #routeSelM { display:none !important; }
+    #routeSel option, #routeSelM option { color:#fff; background:#121823; }
+
+    /* Tabbar (móvil) */
+    .tabbar{
+      display:none; position:fixed; left:0; right:0; bottom:0;
+      height:var(--tabbar-h);
+      padding:.3rem .8rem calc(.3rem + env(safe-area-inset-bottom));
+      background:rgba(18,24,35,.95);
+      border-top:1px solid rgba(255,255,255,.08);
+      backdrop-filter:blur(10px);
+      z-index:1800;
+      justify-content:space-around; align-items:center;
+    }
+    .tab{
+      display:flex; flex-direction:column; align-items:center; gap:.15rem;
+      background:transparent; border:0; color:var(--muted);
+      font-size:12px; border-radius:12px; padding:.3rem .5rem; cursor:pointer;
+    }
+    .tab.active{ color:var(--accent); background:rgba(98,214,255,.10) }
+
+    /* ===== Menú móvil (hamburguesa) ===== */
+    .mm-backdrop{
+      position:fixed; inset:0; background:rgba(0,0,0,.5);
+      opacity:0; pointer-events:none; transition:opacity .2s ease; z-index:2000;
+    }
+    .mm-panel{
+      position:fixed; left:12px; top:calc(var(--header-h) + 8px);
+      width:min(86vw, 320px);
+      background:#0f1419; border:1px solid rgba(255,255,255,.12);
+      border-radius:14px; box-shadow:0 12px 32px rgba(0,0,0,.45);
+      transform:translateY(-8px); opacity:0; pointer-events:none;
+      transition:transform .2s ease, opacity .2s ease;
+      z-index:2010; padding:.8rem;
+    }
+    .mm-panel.open{ transform:translateY(0); opacity:1; pointer-events:auto; }
+    .mm-backdrop.open{ opacity:1; pointer-events:auto; }
+    .mm-title{ font-weight:700; margin:.2rem .2rem .6rem; }
+    .mm-item{
+      display:flex; align-items:center; gap:.6rem; padding:.55rem .6rem;
+      border-radius:10px; color:#e8eefb; text-decoration:none;
+    }
+    .mm-item:hover{ background:rgba(255,255,255,.06) }
+    .mm-badge{ font-size:.78rem; opacity:.85; margin-left:auto; }
+
+    /* Reordenación móvil y buscador centrado */
+    @media (max-width:980px){
+      .main{grid-template-columns:1fr}
+      aside:not(.drawer){display:none}
+      header{ gap:.5rem }
+      .logo{ display:none }
+      .title-mobile{
+        display:block; position:absolute; left:50%; transform:translateX(-50%);
+        pointer-events:none;
+      }
+      #profileBtn{ display:inline-grid }
+
+      /* Buscador centrado y flotante */
+      .search{
+        position:fixed;
+        left:50%; transform:translateX(-50%);
+        width:min(92vw, 560px);
+        right:auto;
+        top:calc(var(--header-h) + 8px);
+        z-index:1800; max-width:none; min-width:0;
+        border-radius:18px; padding:.8rem 1rem;
+        background:#121823; border:1px solid #222b3a;
+        box-shadow:0 8px 24px rgba(0,0,0,.35);
+      }
+
+      .tabbar{ display:flex }
+      .main{ height:calc(100dvh - var(--header-h) - var(--tabbar-h)) }
+
+      .leaflet-control-container .leaflet-bottom.leaflet-right{
+        margin-bottom:calc(var(--tabbar-h) + 12px);
+      }
+      .fab{ right:16px; bottom:calc(var(--tabbar-h) + 16px) }
+    }
+    @media (max-width:380px){
+      :root{ --tabbar-h: 64px }
+      .title-mobile{ font-size:16px }
+    }
+
+    /* ===== Estética de app para el menú móvil ===== */
+    .mm-panel{
+      position:fixed; left:12px; top:calc(var(--header-h) + 8px);
+      width:min(86vw, 340px);
+      background:#0f1419; border:1px solid rgba(255,255,255,.12);
+      border-radius:16px; box-shadow:0 14px 36px rgba(0,0,0,.5);
+      transform:translateY(-8px); opacity:0; pointer-events:none;
+      transition:transform .18s ease, opacity .18s ease;
+      z-index:2010; padding:.9rem;
+    }
+    .mm-panel.open{ transform:translateY(0); opacity:1; pointer-events:auto; }
+
+    .mm-header{ display:flex; align-items:center; gap:.7rem; padding:.2rem .2rem .7rem }
+    .mm-avatar{ width:44px; height:44px; border-radius:50%; border:2px solid rgba(255,255,255,.12) }
+    .mm-user{ line-height:1.1 }
+    .mm-name{ font-weight:700 }
+    .mm-email{ color:var(--muted); font-size:.85rem }
+
+    .mm-chip{
+      margin-left:auto; padding:.35rem .6rem; border-radius:999px;
+      border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04);
+      color:var(--text); cursor:pointer; font-size:.85rem;
+    }
+    .mm-chip:hover{ background:rgba(255,255,255,.08) }
+
+    .mm-actions{
+      display:grid; grid-template-columns:repeat(4,1fr); gap:.6rem; margin:.6rem .1rem .9rem;
+    }
+    .mm-action{
+      display:flex; flex-direction:column; align-items:center; gap:.25rem;
+      border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04);
+      color:var(--text); padding:.6rem .45rem; border-radius:14px; cursor:pointer;
+    }
+    .mm-action span{ font-size:.78rem; opacity:.9 }
+    .mm-action:hover{ background:rgba(255,255,255,.08) }
+
+    .mm-section-title{
+      margin:.2rem .2rem .4rem; font-weight:700; color:var(--muted);
+      text-transform:uppercase; letter-spacing:.12em; font-size:.78rem;
+    }
+
+    .mm-item{
+      display:flex; align-items:center; gap:.6rem; padding:.55rem .6rem;
+      border-radius:10px; color:#e8eefb; text-decoration:none;
+    }
+    .mm-item:hover{ background:rgba(255,255,255,.06) }
+    .mm-item.chevron{ position:relative; padding-right:1.8rem }
+    .mm-item.chevron::after{
+      content:"›"; position:absolute; right:.7rem; opacity:.7;
+    }
+
+    .mm-badge{ font-size:.78rem; opacity:.85; margin-left:auto; }
+
+    .mm-switch{ position:relative; user-select:none; }
+    .mm-switch input{ position:absolute; opacity:0; pointer-events:none; }
+    .mm-switch .switch{
+      margin-left:auto; width:42px; height:24px; border-radius:999px;
+      background:#263041; border:1px solid rgba(255,255,255,.15); position:relative;
+      transition:background .15s ease, border-color .15s ease;
+    }
+    .mm-switch .switch::after{
+      content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
+      background:#fff; border-radius:50%; transition:transform .18s ease;
+    }
+    .mm-switch input:checked + .switch{
+      background: color-mix(in srgb, var(--accent) 40%, #121823);
+      border-color: rgba(98,214,255,.45);
+    }
+    .mm-switch input:checked + .switch::after{ transform:translateX(18px) }
+
+    .mm-danger{
+      width:100%; text-align:left; color:#ff6b6b; border:1px solid rgba(255,107,107,.25);
+      background:rgba(255,107,107,.07); margin-top:.4rem;
+    }
+    .mm-danger:hover{ background:rgba(255,107,107,.12) }
+
+
+    /* Congelar mapa cuando el menú está abierto */
+    body.menu-open{ overflow:hidden }
+    body.menu-open .leaflet-container{ pointer-events:none }
+
+    /* Reduce motion */
+    @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP BAR -->
+  <header id="topbar">
+    <button class="btn icon" id="menuBtn" aria-controls="drawer" aria-expanded="false" title="Abrir menú">☰</button>
+
+    <button class="logo" id="logoBtn" aria-controls="drawer" aria-expanded="false" title="Abrir menú">
+      <div class="logo-badge">RC</div>
+      <div>Mi Ruta Chetumal</div>
+    </button>
+
+    <div class="title-mobile" aria-hidden="true">Mapa</div>
+    <div class="grow"></div>
+
+        <button class="btn icon" id="profileBtn" title="Perfil">
+      <img src="https://i.pinimg.com/736x/d9/7b/bb/d97bbb08017ac2309307f0822e63d082.jpg" alt="Perfil" style="width:28px; height:28px; border-radius:50%; object-fit:cover;" />
+    </button>
+
+    <div class="search" role="search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z"
+              stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <input id="q" type="search" inputmode="search" enterkeyhint="search"
+            placeholder="Buscar parada o ruta…" aria-label="Buscar parada o ruta"
+            autocomplete="off" />
+    </div>
+  </header>
+
+  <!-- LAYOUT ESCRITORIO -->
+  <div class="main">
+    <!-- Sidebar (solo desktop) -->
+    <aside>
+      <div class="panel">
+        <div class="panel-title">Rutas</div>
+        <div class="card">
+          <label class="muted" for="routeSel" style="font-size:.85rem">Selecciona una ruta</label>
+
+          <!-- Fallback accesible (oculto) -->
+          <select id="routeSel" class="sr-only" aria-hidden="true" tabindex="-1">
+            <option value="r1" selected>R1  Centro ↔ Calderitas</option>
+            <option value="r2">R2  Las Américas ↔ Centro</option>
+            <option value="r3">R3  UQROO ↔ Mercado</option>
+          </select>
+
+          <!-- Chips -->
+          <div id="routePicker" class="route-picker" role="radiogroup" aria-label="Rutas"></div>
+
+          <div class="route-info">
+            <span class="badge">⚡ Tiempo real: demo</span>
+            <span class="badge">⏱️ ETA estimado</span>
+          </div>
+        </div>
+
+        <div class="panel-title">Paradas cercanas</div>
+        <div class="card" id="stopsList"></div>
+
+        <div class="panel-title">Favoritos</div>
+        <div class="card" id="favs">
+          <div class="empty-state">⭐ Agrega tus paradas favoritas</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Mapa -->
+    <div class="map-wrap">
+      <div id="map" aria-label="Mapa de Chetumal"></div>
+      <div class="legend">
+        <div class="badge">Diseño (rutas ocultas)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drawer móvil -->
+  <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <header>
+      <div style="font-size:16px; font-weight:700; color:var(--text)">Menú</div>
+      <button class="btn" id="drawerClose" aria-label="Cerrar">✕</button>
+    </header>
+    <div class="content">
+      <div class="panel">
+        <div class="panel-title">Rutas</div>
+        <div class="card">
+          <label class="muted" for="routeSelM" style="font-size:.85rem">Selecciona una ruta</label>
+
+          <select id="routeSelM" class="sr-only" aria-hidden="true" tabindex="-1">
+            <option value="r1" selected>R1 Centro ↔ Calderitas</option>
+            <option value="r2">R2 Las Américas ↔ Centro</option>
+            <option value="r3">R3 UQROO ↔ Mercado</option>
+          </select>
+
+          <div id="routePickerM" class="route-picker" role="radiogroup" aria-label="Rutas (móvil)"></div>
+
+          <div class="route-info">
+            <span class="badge">⚡ Tiempo real: demo</span>
+            <span class="badge">⏱️ ETA estimado</span>
+          </div>
+        </div>
+
+        <div class="panel-title">Paradas cercanas</div>
+        <div class="card" id="stopsListDrawer"></div>
+
+        <div class="panel-title">Favoritos</div>
+        <div class="card" id="favsDrawer">
+          <div class="empty-state">⭐ Agrega tus paradas favoritas</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Menú móvil (hamburguesa) -->
+  <div class="mm-backdrop" id="mmBackdrop" aria-hidden="true"></div>
+  <div class="mm-panel" id="mmPanel" role="menu" aria-label="Menú móvil">
+    <!-- Cabecera de perfil -->
+    <div class="mm-header">
+      <img class="mm-avatar" src="https://i.pinimg.com/736x/d9/7b/bb/d97bbb08017ac2309307f0822e63d082.jpg" alt="Avatar del usuario" />
+      <div class="mm-user">
+        <div class="mm-name">Usuario Demo</div>
+        <div class="mm-email">@usuario</div>
+      </div>
+      <button class="mm-chip" id="mmViewProfile">Ver perfil</button>
+    </div>
+
+    <!-- Acciones rápidas -->
+    <div class="mm-actions">
+      <button class="mm-action" id="mmLocate">📍<span>Mi ubicación</span></button>
+      <button class="mm-action" id="mmOpenRoutes">🛣️<span>Rutas</span></button>
+      <button class="mm-action" id="mmFavorites">⭐<span>Favoritos</span></button>
+      <button class="mm-action" id="mmSupport">❓<span>Ayuda</span></button>
+    </div>
+
+    <!-- Preferencias -->
+    <div class="mm-section-title">Preferencias</div>
+
+    <label class="mm-item mm-switch">
+      <span>Modo oscuro</span>
+      <input type="checkbox" id="mmTheme">
+      <span class="switch"></span>
+    </label>
+
+    <label class="mm-item mm-switch">
+      <span>Notificaciones</span>
+      <input type="checkbox" id="mmNotifs">
+      <span class="switch"></span>
+    </label>
+
+    <div class="mm-item chevron" id="mmIdioma">🌐 Idioma <span class="mm-badge">ES</span></div>
+    <div class="mm-item chevron" id="installAppBtn" hidden>⬇️ Instalar app</div>
+
+    <!-- Acerca de -->
+    <div class="mm-section-title">Acerca de</div>
+    <a class="mm-item" href="#" id="mmFeedback">💬 Enviar comentarios</a>
+    <div class="mm-item">ℹ️ Versión <span class="mm-badge">0.1.0</span></div>
+
+    <button class="mm-item mm-danger" id="mmLogout">Cerrar sesión</button>
+  </div>
+
+
+  <!-- Tabbar (móvil) -->
+  <nav class="tabbar" id="tabbar" aria-label="Navegación principal">
+    <button class="tab active" data-tab="mapa" aria-label="Mapa">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Mapa</span>
+    </button>
+    <button class="tab" data-tab="rutas" aria-label="Rutas">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6h8M4 12h12M4 18h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Rutas</span>
+    </button>
+    <button class="tab" data-tab="perfil" aria-label="Perfil">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm8 9a8 8 0 0 0-16 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Perfil</span>
+    </button>
+  </nav>
+</div>
+
+<script>
+  const SHOW_ROUTES = false;
+
+  function setHeaderHeightVar(){
+    const h = document.getElementById('topbar').offsetHeight;
+    document.documentElement.style.setProperty('--header-h', h + 'px');
+  }
+  window.addEventListener('load', setHeaderHeightVar);
+  window.addEventListener('resize', setHeaderHeightVar);
+
+  /* ROUTE PICKER */
+  const routeOrder = ['r1','r2','r3'];
+
+  function renderRoutePicker(containerId, selectId){
+    const host = document.getElementById(containerId);
+    const sel  = document.getElementById(selectId);
+    if (!host || !sel) return;
+
+    host.innerHTML = routeOrder.map(id=>{
+      const r = demoRoutes[id];
+      return `
+        <button class="route-chip" role="radio"
+                aria-checked="${sel.value === id ? 'true':'false'}"
+                data-route="${id}" data-target="${selectId}">
+          <span class="route-dot" aria-hidden="true"></span>
+          <span class="route-code">${id.toUpperCase()}</span>
+          <span class="route-name">— ${r.name}</span>
+        </button>`;
+    }).join("");
+
+    host.querySelectorAll('.route-chip').forEach(chip=>{
+      chip.addEventListener('click', ()=>{
+        const id = chip.dataset.route;
+        setRouteFromPicker(id, selectId);
+      });
+      chip.addEventListener('keydown', (e)=>{
+        if(e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); chip.click(); }
+      });
+    });
+  }
+
+  function setRouteFromPicker(routeId, selectId){
+    const sel = document.getElementById(selectId);
+    if (sel && sel.value !== routeId) sel.value = routeId;
+    updateActiveChips(routeId);
+    if (typeof drawRoute === 'function') drawRoute(routeId);
+    if (selectId === 'routeSelM' && typeof closeDrawer === 'function') closeDrawer();
+  }
+
+  function updateActiveChips(routeId){
+    document.querySelectorAll('.route-chip').forEach(el=>{
+      el.setAttribute('aria-checked', el.dataset.route === routeId ? 'true' : 'false');
+    });
+    const s1 = document.getElementById('routeSel');
+    const s2 = document.getElementById('routeSelM');
+    if (s1 && s1.value !== routeId) s1.value = routeId;
+    if (s2 && s2.value !== routeId) s2.value = routeId;
+  }
+
+  /* MAPA */
+  const CHETUMAL = [18.5001, -88.2962];
+  let map, routeLayer, stopsLayer;
+  let currentRouteId = 'r1';
+
+  const demoRoutes = {
+    r1:{ name:'Centro ↔ Calderitas', shape:[[18.51,-88.312],[18.5038,-88.277]], stops:[
+      { id:'st01', name:'Parque del Queso', lat:18.5087, lon:-88.3025, eta:'6 min' },
+      { id:'st02', name:'Centro Cívico',    lat:18.5038, lon:-88.2912, eta:'10 min' },
+      { id:'st03', name:'Calderitas Muelle',lat:18.5042, lon:-88.2778, eta:'18 min' }
+    ]},
+    r2:{ name:'Las Américas ↔ Centro', shape:[[18.5202,-88.3075],[18.5051,-88.2932]], stops:[
+      { id:'st11', name:'Plaza Las Américas', lat:18.5176, lon:-88.3046, eta:'4 min' },
+      { id:'st12', name:'IMSS',               lat:18.5114, lon:-88.2987, eta:'9 min' },
+      { id:'st13', name:'Museo de la Cultura',lat:18.5035, lon:-88.2921, eta:'13 min' }
+    ]},
+    r3:{ name:'UQROO ↔ Mercado', shape:[[18.532,-88.303],[18.508,-88.294]], stops:[
+      { id:'st21', name:'UQROO',               lat:18.5313, lon:-88.3021, eta:'5 min' },
+      { id:'st22', name:'Av. Insurgentes',     lat:18.5224, lon:-88.2998, eta:'11 min' },
+      { id:'st23', name:'Mercado Lázaro Cárdenas', lat:18.509, lon:-88.2947, eta:'16 min' }
+    ]}
+  };
+
+  const favorites = {};
+
+  window.addEventListener('load', init);
+
+  function init(){
+    map = L.map('map', { zoomControl:false }).setView(CHETUMAL, 13);
+    L.control.zoom({ position:'bottomright' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom:19, attribution:'© OpenStreetMap'
+    }).addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
+    stopsLayer = L.layerGroup().addTo(map);
+
+    drawRoute('r1');
+    bindUI();
+  }
+
+  function renderStopsLists(stops){
+    const html = (arr)=> {
+      if (!arr || !arr.length) return '<div class="empty-state">No se encontraron paradas</div>';
+      return arr.map(s=>`
+        <div class="stop" role="button" tabindex="0">
+          <span class="dot"></span>
+          <div style="flex:1">
+            <div style="font-weight:600; color:var(--text)">${s.name}</div>
+            <div class="eta">ETA: ${s.eta}</div>
+          </div>
+          <button class="fav" onclick="event.stopPropagation(); toggleFavorite('${s.id}')" title="Agregar a favoritos">
+            <svg class="star-icon${favorites[s.id] ? ' fav-active' : ''}" width="22" height="22" viewBox="0 0 24 24" fill="${favorites[s.id] ? '#FFD700' : 'none'}" stroke="#FFD700" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+          </button>
+        </div>`).join('');
+    };
+    const data = stops || [];
+    ['stopsList','stopsListDrawer'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = html(data);
+    });
+  }
+
+  function updateFavoritesPanels(){
+    const favStops = [];
+    Object.values(demoRoutes).forEach(r => r.stops.forEach(s => { if (favorites[s.id]) favStops.push(s); }));
+    const htmlFav = () => {
+      if (!favStops.length) return '<div class="empty-state">⭐ Agrega tus paradas favoritas</div>';
+      return favStops.map(s=>`
+      <div class="stop">
+        <span class="dot"></span>
+        <div style="flex:1">
+          <div style="font-weight:600; color:var(--text)">${s.name}</div>
+          <div class="eta">ETA: ${s.eta}</div>
+        </div>
+        <button class="fav" onclick="event.stopPropagation(); toggleFavorite('${s.id}')" title="Quitar de favoritos">
+          <svg class="star-icon fav-active" width="22" height="22" viewBox="0 0 24 24" fill="#FFD700" stroke="#FFD700" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+          </svg>
+        </button>
+      </div>`).join('');
+    };
+    ['favs','favsDrawer'].forEach(id=>{
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = htmlFav();
+    });
+  }
+
+  function drawRoute(routeId){
+    currentRouteId = routeId;
+    const r = demoRoutes[routeId];
+
+    routeLayer.clearLayers();
+    stopsLayer.clearLayers();
+
+    if (!SHOW_ROUTES){
+      map.setView(CHETUMAL, 13);
+      renderStopsLists(r.stops);
+      updateFavoritesPanels();
+      return;
+    }
+
+    const poly = L.polyline(r.shape, { color:'#62d6ff', weight:5, opacity:.9 }).addTo(routeLayer);
+    r.stops.forEach(s=>{
+      L.circleMarker([s.lat,s.lon],{radius:7,color:'#62d6ff',weight:2,fill:true,fillOpacity:.25})
+        .addTo(stopsLayer).bindPopup(`<strong>${s.name}</strong><br><span style="color:#98a2b3">ETA: ${s.eta}</span>`);
+    });
+    map.fitBounds(poly.getBounds(), { padding:[30,30] });
+    renderStopsLists(r.stops);
+    updateFavoritesPanels();
+  }
+
+  /* Drawer y Menú móvil */
+  const drawer = document.getElementById('drawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  const logoBtn = document.getElementById('logoBtn');
+  const menuBtn = document.getElementById('menuBtn');
+  const drawerClose = document.getElementById('drawerClose');
+
+  const mmPanel = document.getElementById('mmPanel');
+  const mmBackdrop = document.getElementById('mmBackdrop');
+
+  function openDrawer(){
+    drawer.classList.add('open');
+    backdrop.classList.add('open');
+    document.body.classList.add('menu-open');
+    if (logoBtn) logoBtn.setAttribute('aria-expanded','true');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded','true');
+  }
+  function closeDrawer(){
+    drawer.classList.remove('open');
+    backdrop.classList.remove('open');
+    document.body.classList.remove('menu-open');
+    if (logoBtn) logoBtn.setAttribute('aria-expanded','false');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded','false');
+  }
+
+  function openMobileMenu(){
+    mmPanel.classList.add('open');
+    mmBackdrop.classList.add('open');
+  }
+  function closeMobileMenu(){
+    mmPanel.classList.remove('open');
+    mmBackdrop.classList.remove('open');
+  }
+  function toggleMobileMenu(){
+    if (mmPanel.classList.contains('open')) closeMobileMenu();
+    else openMobileMenu();
+  }
+
+  /* Interacciones */
+  function bindUI(){
+    if (logoBtn) logoBtn.addEventListener('click', openDrawer);
+
+    if (menuBtn) menuBtn.addEventListener('click', ()=>{
+      // En móvil abrimos el menú móvil; en desktop, el drawer de rutas
+      if (window.matchMedia('(max-width:980px)').matches) toggleMobileMenu();
+      else openDrawer();
+    });
+
+    mmBackdrop.addEventListener('click', closeMobileMenu);
+    backdrop.addEventListener('click', closeDrawer);
+    drawerClose.addEventListener('click', closeDrawer);
+
+    document.addEventListener('keydown', (e)=>{
+      if(e.key==='Escape'){ closeDrawer(); closeMobileMenu(); }
+    });
+
+    const routeSel = document.getElementById('routeSel');
+    const routeSelM = document.getElementById('routeSelM');
+
+    renderRoutePicker('routePicker','routeSel');
+    renderRoutePicker('routePickerM','routeSelM');
+
+    function syncRouteSelects(val){
+      if (routeSel && routeSel.value !== val) routeSel.value = val;
+      if (routeSelM && routeSelM.value !== val) routeSelM.value = val;
+      updateActiveChips(val);
+      drawRoute(val);
+    }
+    if (routeSel) routeSel.addEventListener('change', e=> syncRouteSelects(e.target.value));
+    if (routeSelM) routeSelM.addEventListener('change', e=> { syncRouteSelects(e.target.value); closeDrawer(); });
+
+    const fit = document.getElementById('btnFit');
+    if (fit) fit.addEventListener('click', ()=>{
+      if (!SHOW_ROUTES) { map.setView(CHETUMAL, 13); return; }
+      const r = demoRoutes[currentRouteId]; const poly = L.polyline(r.shape);
+      map.fitBounds(poly.getBounds(), { padding:[30,30] });
+    });
+
+    const locate = document.getElementById('btnLocate');
+    if (locate) locate.addEventListener('click', ()=>{
+      if(!navigator.geolocation) return alert('Geolocalización no soportada.');
+      navigator.geolocation.getCurrentPosition(pos=>{
+        const {latitude, longitude} = pos.coords;
+        L.marker([latitude, longitude]).addTo(map).bindPopup('Tu ubicación').openPopup();
+        map.setView([latitude, longitude], 15);
+      }, ()=> alert('No se pudo obtener tu ubicación.'));
+    });
+
+    const q = document.getElementById('q');
+    if (q) q.addEventListener('input', (e)=>{
+      const term = e.target.value.toLowerCase().trim();
+      const r = demoRoutes[currentRouteId];
+      const filtered = term ? r.stops.filter(s => s.name.toLowerCase().includes(term)) : r.stops;
+      renderStopsLists(filtered);
+    });
+
+    const tabbar = document.getElementById('tabbar');
+    if (tabbar){
+      tabbar.addEventListener('click', (e)=>{
+        const btn = e.target.closest('.tab'); if(!btn) return;
+        tabbar.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+        btn.classList.add('active');
+        const which = btn.dataset.tab;
+        if (which === 'rutas'){ closeMobileMenu(); openDrawer(); }
+        else if (which === 'mapa'){ closeDrawer(); closeMobileMenu(); }
+        else if (which === 'perfil'){ alert('Perfil próximamente 🤘'); }
+      });
+    }
+
+    // Cerrar menú móvil si cambia a desktop
+    window.addEventListener('resize', ()=>{
+      if (!window.matchMedia('(max-width:980px)').matches) closeMobileMenu();
+    });
+  }
+
+  window.toggleFavorite = (stopId)=>{
+    favorites[stopId] = !favorites[stopId];
+    updateFavoritesPanels();
+    const r = demoRoutes[currentRouteId];
+    renderStopsLists(r.stops);
+  };
+</script>
+</body>
+</html>
